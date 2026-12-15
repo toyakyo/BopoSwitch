@@ -63,6 +63,8 @@ pub static CORRECTING_SINCE: AtomicU64 = AtomicU64::new(0);
 pub static HELD: Mutex<Vec<KeyEvent>> = Mutex::new(Vec::new());
 /// 最後一次 hook 被呼叫的時間，看門狗用來判斷 hook 是否被系統移除
 pub static LAST_HOOK_TICK: AtomicU64 = AtomicU64::new(0);
+/// 鏡像 config.allow_injected，讓 hook 回呼不必鎖 state 也能快速讀取
+pub static ALLOW_INJECTED: AtomicBool = AtomicBool::new(false);
 
 static KB_HOOK: AtomicIsize = AtomicIsize::new(0);
 static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
@@ -71,6 +73,7 @@ static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
 const MAX_HOLD_MS: u64 = 800;
 
 pub fn init(config: Config, tx: Sender<Job>) {
+    ALLOW_INJECTED.store(config.allow_injected, Ordering::Relaxed);
     let _ = STATE.set(Mutex::new(State {
         buf: Vec::with_capacity(MAX_BUF),
         buf_hwnd: 0,
@@ -189,8 +192,10 @@ unsafe fn on_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
     let vk = k.vkCode as u16;
 
-    // 修正進行中：先把使用者的實體按鍵存起來
-    if !injected && CORRECTING.load(Ordering::Acquire) {
+    // 修正進行中：先把使用者的按鍵存起來（遠端桌面模式下也存合成按鍵）
+    let allow_inj = ALLOW_INJECTED.load(Ordering::Relaxed);
+    let is_user_key = !injected || (allow_inj && k.dwExtraInfo != MARKER_HELD);
+    if is_user_key && CORRECTING.load(Ordering::Acquire) {
         if now.saturating_sub(CORRECTING_SINCE.load(Ordering::Acquire)) < MAX_HOLD_MS {
             if let Ok(mut held) = HELD.lock() {
                 held.push(KeyEvent {
@@ -235,7 +240,8 @@ unsafe fn on_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     st.lone_shift = false;
 
     // 其他工具送來的模擬按鍵：不確定內容，清空比較安全
-    if injected && k.dwExtraInfo != MARKER_HELD {
+    // allow_injected 開啟時（例如遠端桌面），保留這些按鍵繼續偵測
+    if injected && k.dwExtraInfo != MARKER_HELD && !allow_inj {
         st.clear();
         return false;
     }

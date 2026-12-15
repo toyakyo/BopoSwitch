@@ -15,6 +15,8 @@ pub struct Config {
     pub exclude: Vec<String>,
     /// 剛好是合法注音的英文字
     pub exceptions: Vec<String>,
+    /// 允許遠端桌面（AnyDesk、RDP 等）送來的合成按鍵也觸發偵測
+    pub allow_injected: bool,
 }
 
 impl Default for Config {
@@ -22,10 +24,11 @@ impl Default for Config {
         Config {
             params: Params::default(),
             idle_reset_ms: 3000,
-            settle_ms: 25,
+            settle_ms: 40,
             shift_fallback: true,
             exclude: split_list(DEFAULT_EXCLUDE),
             exceptions: split_list(DEFAULT_EXCEPTIONS),
+            allow_injected: false,
         }
     }
 }
@@ -98,6 +101,11 @@ impl Config {
                 }
                 "exclude" => c.exclude = split_list(v),
                 "exceptions" => c.exceptions = split_list(v),
+                "allow_injected" => {
+                    if let Some(b) = parse_bool(v) {
+                        c.allow_injected = b;
+                    }
+                }
                 _ => {}
             }
         }
@@ -125,7 +133,9 @@ impl Config {
              # 不處理的程式（執行檔名稱，以逗號分隔）\n\
              exclude={}\n\
              # 剛好是合法注音的英文字，不修正（以逗號分隔）\n\
-             exceptions={}\n",
+             exceptions={}\n\
+             # 允許遠端桌面（AnyDesk、RDP）送來的合成按鍵也觸發偵測（預設 false）\n\
+             allow_injected={}\n",
             d.params.min_syllables,
             d.params.min_keys,
             d.params.require_strong_tone,
@@ -134,6 +144,7 @@ impl Config {
             d.shift_fallback,
             DEFAULT_EXCLUDE,
             DEFAULT_EXCEPTIONS,
+            d.allow_injected,
         )
     }
 

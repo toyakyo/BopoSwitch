@@ -11,7 +11,12 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
 
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    CreateBitmap, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreateRoundRectRgn,
+    CreateSolidBrush, DeleteDC, DeleteObject, FillRect, FillRgn, GetDC, PatBlt, ReleaseDC,
+    SelectObject, SetBkMode, SetTextColor, TextOutW,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -44,11 +49,75 @@ const CMD_EXIT: usize = 103;
 
 static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
 static FIX_COUNT: AtomicU32 = AtomicU32::new(0);
+static ICON_ACTIVE: AtomicIsize = AtomicIsize::new(0);
+static ICON_PAUSED: AtomicIsize = AtomicIsize::new(0);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 static SENDER: OnceLock<Sender<Job>> = OnceLock::new();
 
 pub fn main_hwnd() -> HWND {
     MAIN_HWND.load(Ordering::Relaxed) as HWND
+}
+
+/// 程式化繪製 48×48 托盤圖示：「A」(灰) 在左上，「中」(近黑) 在右下，白底圓角。
+/// paused=true 時兩字改淺灰，代表已暫停。回傳 HICON（windows-sys 中 = isize）。
+unsafe fn make_icon(paused: bool) -> isize {
+    const SZ: i32 = 48;
+    const CORNER: i32 = 16; // CreateRoundRectRgn 橢圓寬高（半徑 8px）
+
+    // ── 顏色位圖 ─────────────────────────────────────────────
+    let screen = GetDC(null_mut());
+    let dc = CreateCompatibleDC(screen);
+    let bmp = CreateCompatibleBitmap(screen, SZ, SZ);
+    ReleaseDC(null_mut(), screen);
+    let prev_bmp = SelectObject(dc, bmp);
+
+    let bg = CreateSolidBrush(0x00_ff_ff_ff); // 白底
+    let full = RECT { left: 0, top: 0, right: SZ, bottom: SZ };
+    FillRect(dc, &full, bg);
+    DeleteObject(bg);
+
+    let face = w("Microsoft JhengHei UI");
+    let font = CreateFontW(22, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 4, 0, face.as_ptr());
+    let prev_font = SelectObject(dc, font);
+    SetBkMode(dc, 1); // TRANSPARENT
+
+    // 灰→黑漸變：A 中灰，中 近黑；暫停時皆淺灰
+    let (ca, czh): (u32, u32) = if paused {
+        (0x00_bb_bb_bb, 0x00_bb_bb_bb)
+    } else {
+        (0x00_88_88_88, 0x00_11_11_11)
+    };
+    SetTextColor(dc, ca);
+    let ta = w("A");
+    TextOutW(dc, 4, 2, ta.as_ptr(), 1);
+    SetTextColor(dc, czh);
+    let tzh = w("中");
+    TextOutW(dc, 22, 23, tzh.as_ptr(), 1);
+
+    SelectObject(dc, prev_font);
+    DeleteObject(font);
+    SelectObject(dc, prev_bmp);
+    DeleteDC(dc);
+
+    // ── 遮罩位圖（圓角）─────────────────────────────────────
+    let mdc = CreateCompatibleDC(null_mut());
+    let mask = CreateBitmap(SZ, SZ, 1, 1, null());
+    let prev_m = SelectObject(mdc, mask);
+    PatBlt(mdc, 0, 0, SZ, SZ, 0x00FF_0062); // WHITENESS：全填 1（透明）
+    let rgn = CreateRoundRectRgn(0, 0, SZ, SZ, CORNER, CORNER);
+    let blk = CreateSolidBrush(0x00_00_00_00);
+    FillRgn(mdc, rgn, blk); // 圓角矩形填 0（不透明）
+    DeleteObject(blk);
+    DeleteObject(rgn);
+    SelectObject(mdc, prev_m);
+    DeleteDC(mdc);
+
+    // ── 建立 HICON ───────────────────────────────────────────
+    let ii = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: bmp };
+    let hicon = CreateIconIndirect(&ii);
+    DeleteObject(mask);
+    DeleteObject(bmp);
+    hicon as isize
 }
 
 fn config_path() -> PathBuf {
@@ -87,7 +156,11 @@ fn update_tray(hwnd: HWND, add: bool) {
     let mut nid = tray_data(hwnd);
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_APP_TRAY;
-    nid.hIcon = unsafe { LoadIconW(null_mut(), if paused { IDI_WARNING } else { IDI_APPLICATION }) };
+    nid.hIcon = if paused {
+        ICON_PAUSED.load(Ordering::Relaxed)
+    } else {
+        ICON_ACTIVE.load(Ordering::Relaxed)
+    } as HICON;
     let tip = format!(
         "BopoSwitch {VERSION}{}\n已修正 {} 次",
         if paused { "（已暫停）" } else { "" },
@@ -147,6 +220,7 @@ fn show_menu(hwnd: HWND) {
             }
             CMD_RELOAD => {
                 let cfg = load_config();
+                hook::ALLOW_INJECTED.store(cfg.allow_injected, Ordering::Relaxed);
                 let mut st = hook::state();
                 st.config = cfg;
                 st.buf.clear();
@@ -214,6 +288,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let nid = tray_data(hwnd);
             Shell_NotifyIconW(NIM_DELETE, &nid);
             hook::uninstall();
+            DestroyIcon(ICON_ACTIVE.load(Ordering::Relaxed) as HICON);
+            DestroyIcon(ICON_PAUSED.load(Ordering::Relaxed) as HICON);
             PostQuitMessage(0);
             0
         }
@@ -279,6 +355,8 @@ pub fn run() {
         }
         MAIN_HWND.store(hwnd as isize, Ordering::Relaxed);
         TASKBAR_CREATED.store(RegisterWindowMessageW(w("TaskbarCreated").as_ptr()), Ordering::Relaxed);
+        ICON_ACTIVE.store(make_icon(false), Ordering::Relaxed);
+        ICON_PAUSED.store(make_icon(true), Ordering::Relaxed);
 
         update_tray(hwnd, true);
         RegisterHotKey(hwnd, HOTKEY_PAUSE, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'I' as u32);

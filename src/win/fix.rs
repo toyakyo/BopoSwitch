@@ -199,8 +199,13 @@ impl Worker {
 
         begin_hold();
         wait(settle); // 讓最後一個聲調鍵先送到程式
-        util::send_keys(&util::tap(VK_BACK, scan(VK_BACK), keys.len()), MARKER_SELF);
-        wait(settle);
+        // 逐字刪除：每送一個 Backspace 就等 settle ms，
+        // 確保 Notepad Win11、WebView2 等新式文字引擎每次都有時間更新
+        let bs = util::tap(VK_BACK, scan(VK_BACK), 1);
+        for _ in 0..keys.len() {
+            util::send_keys(&bs, MARKER_SELF);
+            wait(settle);
+        }
         let ok = switch_mode(ime, true, settle, shift_fallback);
         // 成功就用中文模式重打；失敗就原樣打回去，畫面恢復原狀
         replay(&keys);
