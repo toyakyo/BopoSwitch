@@ -15,7 +15,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_IME_CONTROL,
 };
 
-use super::hook::{self, KeyRec, CORRECTING, CORRECTING_SINCE, HELD};
+use super::hook::{self, KeyRec, CORRECTING, HELD, HOLD_UNTIL};
 use super::util::{self, KeyEvent, MARKER_HELD, MARKER_SELF};
 use super::{main_hwnd, WM_APP_FIXED};
 
@@ -108,11 +108,12 @@ fn switch_mode(ime: HWND, native: bool, settle: u64, shift_fallback: bool) -> bo
     false
 }
 
-fn begin_hold() {
+/// 開始暫存使用者按鍵，最多 budget_ms 毫秒（依修正長度計算，見 Config::hold_budget_ms）。
+fn begin_hold(budget_ms: u64) {
     if let Ok(mut h) = HELD.lock() {
         h.clear();
     }
-    CORRECTING_SINCE.store(unsafe { GetTickCount64() }, Ordering::Release);
+    HOLD_UNTIL.store(unsafe { GetTickCount64() } + budget_ms, Ordering::Release);
     CORRECTING.store(true, Ordering::Release);
 }
 
@@ -192,12 +193,12 @@ impl Worker {
             Some(false) => {}
             None => return, // 讀不到狀態就不動手
         }
-        let (settle, shift_fallback) = {
+        let (settle, shift_fallback, budget) = {
             let st = hook::state();
-            (st.config.settle_ms, st.config.shift_fallback)
+            (st.config.settle_ms, st.config.shift_fallback, st.config.hold_budget_ms(keys.len()))
         };
 
-        begin_hold();
+        begin_hold(budget);
         wait(settle); // 讓最後一個聲調鍵先送到程式
         // 逐字刪除：每送一個 Backspace 就等 settle ms，
         // 確保 Notepad Win11、WebView2 等新式文字引擎每次都有時間更新
@@ -235,11 +236,11 @@ impl Worker {
         if fg != last.hwnd {
             return;
         }
-        let (settle, shift_fallback) = {
+        let (settle, shift_fallback, budget) = {
             let st = hook::state();
-            (st.config.settle_ms, st.config.shift_fallback)
+            (st.config.settle_ms, st.config.shift_fallback, st.config.hold_budget_ms(last.keys.len()))
         };
-        begin_hold();
+        begin_hold(budget);
         util::send_keys(&util::tap(VK_ESCAPE, scan(VK_ESCAPE), 1), MARKER_SELF);
         wait(settle);
         let ok = switch_mode(last.ime, false, settle, shift_fallback);

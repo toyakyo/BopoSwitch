@@ -1,6 +1,6 @@
 [package]
 name = "boposwitch"
-version = "0.3.6"
+version = "0.4.0"
 edition = "2021"
 description = "偵測在英文模式下打出的注音按鍵，自動把微軟注音切回中文並重打"
 publish = false
@@ -34,3 +34,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[build-dependencies]
+embed-resource = "3"

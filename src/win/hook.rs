@@ -59,7 +59,8 @@ static SENDER: OnceLock<Sender<Job>> = OnceLock::new();
 
 /// 修正進行中：攔下使用者新打的實體按鍵，修正完再放回去。
 pub static CORRECTING: AtomicBool = AtomicBool::new(false);
-pub static CORRECTING_SINCE: AtomicU64 = AtomicU64::new(0);
+/// 修正期間暫存按鍵的截止時間（GetTickCount64），由工作執行緒依修正長度設定
+pub static HOLD_UNTIL: AtomicU64 = AtomicU64::new(0);
 pub static HELD: Mutex<Vec<KeyEvent>> = Mutex::new(Vec::new());
 /// 最後一次 hook 被呼叫的時間，看門狗用來判斷 hook 是否被系統移除
 pub static LAST_HOOK_TICK: AtomicU64 = AtomicU64::new(0);
@@ -70,7 +71,6 @@ static KB_HOOK: AtomicIsize = AtomicIsize::new(0);
 static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
 
 /// 攔截最長時間；超過就放行，避免工作執行緒出問題時鍵盤沒反應
-const MAX_HOLD_MS: u64 = 800;
 
 pub fn init(config: Config, tx: Sender<Job>) {
     ALLOW_INJECTED.store(config.allow_injected, Ordering::Relaxed);
@@ -196,7 +196,7 @@ unsafe fn on_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     let allow_inj = ALLOW_INJECTED.load(Ordering::Relaxed);
     let is_user_key = !injected || (allow_inj && k.dwExtraInfo != MARKER_HELD);
     if is_user_key && CORRECTING.load(Ordering::Acquire) {
-        if now.saturating_sub(CORRECTING_SINCE.load(Ordering::Acquire)) < MAX_HOLD_MS {
+        if now < HOLD_UNTIL.load(Ordering::Acquire) {
             if let Ok(mut held) = HELD.lock() {
                 held.push(KeyEvent {
                     vk,

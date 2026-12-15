@@ -33,6 +33,16 @@ impl Default for Config {
     }
 }
 
+impl Config {
+    /// 一次修正（或復原）最多要花多久，修正期間就暫存使用者按鍵這麼久。
+    /// 修正步驟：等 1 次、每個鍵 1 次 Backspace 各等 1 次、切模式最多等 3 次、重打後等 1 次，
+    /// 再加上輸入法查詢的逾時（最多 4 次 × 100 ms）與餘裕。上限 5 秒，避免卡住鍵盤。
+    pub fn hold_budget_ms(&self, keys: usize) -> u64 {
+        let steps = keys as u64 + 5;
+        (self.settle_ms.saturating_mul(steps) + 600).clamp(800, 5000)
+    }
+}
+
 const DEFAULT_EXCLUDE: &str = "WindowsTerminal.exe, cmd.exe, powershell.exe, pwsh.exe, conhost.exe, \
 Code.exe, devenv.exe, idea64.exe, pycharm64.exe, rider64.exe, mstsc.exe, msrdc.exe, vmconnect.exe, \
 VirtualBoxVM.exe, vmware.exe, KeePass.exe, KeePassXC.exe, 1Password.exe";
@@ -169,5 +179,16 @@ mod tests {
         assert!(!c.params.require_strong_tone);
         assert!(c.is_excluded("b.EXE"));
         assert!(!c.is_excluded("cmd.exe"));
+    }
+
+    #[test]
+    fn hold_budget_covers_slow_settings() {
+        let mut c = Config::default();
+        assert_eq!(c.hold_budget_ms(0), 800); // 下限
+        c.settle_ms = 80;
+        // 8 個鍵：80 × 13 + 600 = 1640，比舊的固定 800 ms 長
+        assert_eq!(c.hold_budget_ms(8), 1640);
+        c.settle_ms = 1000;
+        assert_eq!(c.hold_budget_ms(64), 5000); // 上限
     }
 }

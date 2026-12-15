@@ -4,11 +4,11 @@
 
 不取代輸入法：你繼續用微軟注音，BopoSwitch 只在背景看按鍵。
 
-目前版本：**0.3.0（雛形，尚未在 Windows 實機驗證）**
+目前版本：**0.4.0（雛形，尚未在 Windows 實機驗證）**
 
 ## 資源占用
 
-- 單一執行檔約 320 KB，Rust 編譯，不需要 .NET 或其他執行環境。
+- 單一執行檔約 357 KB（含圖示與版本資訊），Rust 編譯，不需要 .NET 或其他執行環境。
 - 兩條執行緒：主執行緒（托盤、hook）與修正用的工作執行緒；平常沒有輪詢，只有每 10 秒一次的看門狗計時器。
 - 按鍵緩衝最多 64 鍵，只在記憶體中。
 
@@ -41,6 +41,7 @@
 cargo test                                           # 偵測核心單元測試（任何平台）
 cargo build --release                                # 在 Windows 上
 cargo build --release --target x86_64-pc-windows-gnu # 在 Linux 交叉編譯（需 mingw-w64）
+python3 tools/make_icon.py res                       # 改圖示後重新產生 res/*.ico（需 Pillow）
 ```
 
 ## 待實機驗證（M0）
@@ -58,5 +59,4 @@ cargo build --release --target x86_64-pc-windows-gnu # 在 Linux 交叉編譯（
 - 只支援標準注音（大千）鍵盤配置。
 - 只處理「英文模式打出注音」這個方向；反方向在之後的版本。
 - 瀏覽器的密碼欄位靠「輸入法在密碼欄被停用、讀不到中文模式」來避開，尚未用 UI Automation 判斷。
-- 托盤圖示暫用系統內建圖示。
 - 防毒軟體可能把全域鍵盤監聽當成可疑行為。
