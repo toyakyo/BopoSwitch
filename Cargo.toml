@@ -1,0 +1,27 @@
+[package]
+name = "boposwitch"
+version = "0.2.0"
+edition = "2021"
+
+[[bin]]
+name = "BopoSwitch"
+path = "src/main.rs"
+
+[dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_System_Threading",
+    "Win32_System_LibraryLoader",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.release.build-override]
+opt-level = 0
