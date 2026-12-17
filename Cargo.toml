@@ -1,6 +1,6 @@
 [package]
 name = "boposwitch"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "偵測在英文模式下打出的注音按鍵，自動把微軟注音切回中文並重打"
 publish = false
@@ -20,6 +20,7 @@ features = [
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Input_Ime",

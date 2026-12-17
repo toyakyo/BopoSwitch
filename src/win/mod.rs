@@ -1,5 +1,6 @@
 //! Windows 端：托盤圖示、熱鍵、看門狗、訊息迴圈。
 
+mod autostart;
 mod fix;
 mod hook;
 mod util;
@@ -41,6 +42,7 @@ const CMD_TOGGLE: usize = 100;
 const CMD_OPEN_CONFIG: usize = 101;
 const CMD_RELOAD: usize = 102;
 const CMD_EXIT: usize = 103;
+const CMD_AUTOSTART: usize = 104;
 
 static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
 static FIX_COUNT: AtomicU32 = AtomicU32::new(0);
@@ -148,6 +150,9 @@ fn show_menu(hwnd: HWND) {
         AppendMenuW(menu, MF_STRING, CMD_TOGGLE, toggle.as_ptr());
         AppendMenuW(menu, MF_STRING, CMD_OPEN_CONFIG, open.as_ptr());
         AppendMenuW(menu, MF_STRING, CMD_RELOAD, reload.as_ptr());
+        let auto = w("開機時啟動");
+        let auto_flags = if autostart::is_enabled() { MF_STRING | MF_CHECKED } else { MF_STRING };
+        AppendMenuW(menu, auto_flags, CMD_AUTOSTART, auto.as_ptr());
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, CMD_EXIT, exit.as_ptr());
 
@@ -181,6 +186,7 @@ fn show_menu(hwnd: HWND) {
                 st.config = cfg;
                 st.buf.clear();
             }
+            CMD_AUTOSTART => autostart::set_enabled(!autostart::is_enabled()),
             CMD_EXIT => {
                 DestroyWindow(hwnd);
             }
