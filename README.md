@@ -6,11 +6,15 @@
 
 ![su3cl3 自動變成你好](docs/demo.gif)
 
-目前版本：**0.4.0（雛形，尚未在 Windows 實機驗證）**
+目前版本：**0.5.1**
+
+## 下載
+
+到 [Releases](https://github.com/toyakyo/BopoSwitch/releases/latest) 下載 zip，解壓縮後直接執行 `BopoSwitch.exe`，不需另外安裝任何元件（Windows 10／11 x64）。目前沒有程式碼簽章，Windows SmartScreen 可能顯示警告。
 
 ## 資源占用
 
-- 單一執行檔約 357 KB（含圖示與版本資訊），Rust 編譯，不需要 .NET 或其他執行環境。
+- 單一執行檔約 330 KB（含圖示與版本資訊），Rust 編譯，不需要 .NET 或其他執行環境。
 - 兩條執行緒：主執行緒（托盤、hook）與修正用的工作執行緒；平常沒有輪詢，只有每 10 秒一次的看門狗計時器。
 - 按鍵緩衝最多 64 鍵，只在記憶體中。
 
@@ -28,7 +32,7 @@
 ## 使用
 
 1. 執行 `BopoSwitch.exe`，右下角托盤會出現圖示。
-2. 右鍵選單：暫停／啟用、開啟設定檔、重新載入設定、結束。
+2. 右鍵選單：暫停／啟用、開啟設定檔、重新載入設定、開機時啟動、結束。
 3. 熱鍵：
    - `Ctrl+Alt+Shift+I`：暫停／啟用
    - `Ctrl+Alt+Z`：修正後 5 秒內復原，並把那串字記成例外（只到程式結束或重新載入設定為止）
@@ -46,19 +50,17 @@ cargo build --release --target x86_64-pc-windows-gnu # 在 Linux 交叉編譯（
 python3 tools/make_icon.py res                       # 改圖示後重新產生 res/*.ico（需 Pillow）
 ```
 
-## 待實機驗證（M0）
-
-以下做法沒有在微軟現行文件中找到明確說明，需要在 Windows 上實測：
-
-- [ ] `WM_IME_CONTROL` 的 `IMC_GETCONVERSIONMODE` / `IMC_SETCONVERSIONMODE` 能否讀寫新版微軟注音的中英模式
-- [ ] 重打按鍵後微軟注音是否正確組字
-- [ ] 復原時 `Esc` 是否清掉整串組字
-- [ ] 在記事本、Chrome、Edge、Word、LINE、Discord 各試一次
-- [ ] `settle_ms` 預設 25 毫秒是否夠用（字被吃掉或順序亂掉就調大）
-
 ## 已知限制
 
 - 只支援標準注音（大千）鍵盤配置。
 - 只處理「英文模式打出注音」這個方向；反方向在之後的版本。
 - 瀏覽器的密碼欄位靠「輸入法在密碼欄被停用、讀不到中文模式」來避開，尚未用 UI Automation 判斷。
 - 防毒軟體可能把全域鍵盤監聽當成可疑行為。
+
+遇到問題歡迎到 [Issues](https://github.com/toyakyo/BopoSwitch/issues) 回報。
+
+## 授權
+
+Copyright 2026 Toya Kyo (Go-OnSoft)
+
+以 [Apache License 2.0](LICENSE) 授權。

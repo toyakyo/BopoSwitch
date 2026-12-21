@@ -1,9 +1,12 @@
 [package]
 name = "boposwitch"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 description = "偵測在英文模式下打出的注音按鍵，自動把微軟注音切回中文並重打"
 publish = false
+license = "Apache-2.0"
+authors = ["Toya Kyo (Go-OnSoft)"]
+repository = "https://github.com/toyakyo/BopoSwitch"
 
 [lib]
 name = "boposwitch"

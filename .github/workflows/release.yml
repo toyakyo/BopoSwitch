@@ -1,0 +1,42 @@
+name: Release
+
+# Pushing a tag such as v1.2.3 (matching version in Cargo.toml) tests, builds and publishes that release.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches the project version
+        id: version
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Run unit tests
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          New-Item -ItemType Directory -Force out/win-x64 | Out-Null
+          Copy-Item target/release/BopoSwitch.exe, LICENSE, README.md, CHANGELOG.md -Destination out/win-x64
+          $zip = "out/BopoSwitch-$env:VERSION-win-x64.zip"
+          Compress-Archive -Path out/win-x64/* -DestinationPath $zip
+          $previous = (gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty') -replace '^v', ''
+          ./tools/release-notes.ps1 -Version $env:VERSION -Previous "$previous" -Assets $zip -OutFile out/notes.md
+          gh release create $env:GITHUB_REF_NAME $zip --verify-tag --title "BopoSwitch $env:VERSION" --notes-file out/notes.md

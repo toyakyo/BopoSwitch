@@ -37,6 +37,7 @@ BEGIN
       VALUE "FileDescription", "BopoSwitch - Zhuyin auto switch"
       VALUE "FileVersion", "{ver}"
       VALUE "InternalName", "BopoSwitch"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Toya Kyo (Go-OnSoft). Apache-2.0"
       VALUE "OriginalFilename", "BopoSwitch.exe"
       VALUE "ProductName", "BopoSwitch"
       VALUE "ProductVersion", "{ver}"

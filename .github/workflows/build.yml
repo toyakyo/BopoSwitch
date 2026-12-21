@@ -1,0 +1,44 @@
+name: Build and test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run unit tests
+        run: cargo test --release --locked
+
+      - name: Read version
+        id: version
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Collect files
+        run: |
+          New-Item -ItemType Directory -Force out/win-x64 | Out-Null
+          Copy-Item target/release/BopoSwitch.exe, LICENSE, README.md, CHANGELOG.md -Destination out/win-x64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BopoSwitch-${{ steps.version.outputs.value }}-win-x64
+          path: out/win-x64
+          if-no-files-found: error
