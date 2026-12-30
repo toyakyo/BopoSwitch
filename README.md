@@ -6,7 +6,7 @@
 
 ![su3cl3 自動變成你好](docs/demo.gif)
 
-目前版本：**0.5.1**
+目前版本：**0.5.2**
 
 ## 下載
 
@@ -100,4 +100,4 @@ python3 tools/make_icon.py res                       # 改圖示後重新產生 
 
 Copyright 2026 Toya Kyo (Go-OnSoft)
 
-以 [Apache License 2.0](LICENSE) 授權。
+以 [GNU General Public License v3.0](LICENSE)（GPL-3.0）授權。0.5.1（含）以前的版本以 Apache License 2.0 發布。
